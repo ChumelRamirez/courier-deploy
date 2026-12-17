@@ -1,7 +1,7 @@
 // Package e2e drives a running Courier deployment through the gateway's
 // public REST and WebSocket APIs, exactly like the browser client does.
 //
-//	COURIER_URL=http://localhost:8080 go test -v ./...
+//	COURIER_URL=http://localhost:8080 COURIER_WEB_URL=http://localhost:3000 go test -v ./...
 package e2e
 
 import (

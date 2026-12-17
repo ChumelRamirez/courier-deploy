@@ -1,4 +1,4 @@
-# Image registry and tag shared by the four Courier services.
+# Image registry and tag shared by the Courier services and web app.
 image:
   registry: ghcr.io/chumelramirez
   tag: latest
@@ -47,6 +47,20 @@ notifications:
   resources:
     requests: { cpu: 50m, memory: 32Mi }
     limits: { memory: 128Mi }
+
+# Angular web app (nginx). It proxies /api and /ws to the gateway, so it
+# works on its own through a NodePort or port-forward; with the ingress
+# enabled, /api and /ws go straight to the gateway instead.
+web:
+  enabled: true
+  replicas: 2
+  port: 8080
+  service:
+    type: ClusterIP
+    nodePort: null
+  resources:
+    requests: { cpu: 10m, memory: 16Mi }
+    limits: { memory: 64Mi }
 
 ingress:
   enabled: false

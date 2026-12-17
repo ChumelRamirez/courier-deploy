@@ -1,0 +1,80 @@
+{{- if .Values.web.enabled }}
+{{- $ctx := dict "root" . "name" "web" -}}
+{{- $w := .Values.web -}}
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ include "courier.fullname" $ctx }}
+  labels:
+    {{- include "courier.labels" . | nindent 4 }}
+    {{- include "courier.selector" $ctx | nindent 4 }}
+spec:
+  replicas: {{ $w.replicas }}
+  selector:
+    matchLabels: {{- include "courier.selector" $ctx | nindent 6 }}
+  template:
+    metadata:
+      labels: {{- include "courier.selector" $ctx | nindent 8 }}
+      {{- with .Values.podRestartToken }}
+      annotations:
+        courier/restart-token: {{ . | quote }}
+      {{- end }}
+    spec:
+      {{- include "courier.podSecurity" . | nindent 6 }}
+      containers:
+        - name: web
+          image: "{{ .Values.image.registry }}/courier-web:{{ .Values.image.tag }}"
+          imagePullPolicy: {{ .Values.image.pullPolicy }}
+          {{- include "courier.containerSecurity" . | nindent 10 }}
+          ports:
+            - name: http
+              containerPort: {{ $w.port }}
+          env:
+            # nginx proxies /api and /ws here when the app is reached directly.
+            - name: GATEWAY_URL
+              value: "http://{{ .Release.Name }}-gateway:{{ .Values.gateway.port }}"
+          readinessProbe:
+            httpGet: { path: /healthz, port: http }
+            periodSeconds: 5
+          livenessProbe:
+            httpGet: { path: /healthz, port: http }
+            initialDelaySeconds: 5
+            periodSeconds: 10
+          # The root filesystem is read-only: nginx renders its config into
+          # conf.d at start-up and keeps its pid and temp files in /tmp.
+          volumeMounts:
+            - { name: conf, mountPath: /etc/nginx/conf.d }
+            - { name: tmp, mountPath: /tmp }
+          resources: {{- toYaml $w.resources | nindent 12 }}
+      volumes:
+        - { name: conf, emptyDir: {} }
+        - { name: tmp, emptyDir: {} }
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ include "courier.fullname" $ctx }}
+  labels: {{- include "courier.labels" . | nindent 4 }}
+spec:
+  type: {{ $w.service.type }}
+  selector: {{- include "courier.selector" $ctx | nindent 4 }}
+  ports:
+    - name: http
+      port: {{ $w.port }}
+      targetPort: http
+      {{- if and (eq $w.service.type "NodePort") $w.service.nodePort }}
+      nodePort: {{ $w.service.nodePort }}
+      {{- end }}
+{{- if gt (int $w.replicas) 1 }}
+---
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata:
+  name: {{ include "courier.fullname" $ctx }}
+  labels: {{- include "courier.labels" . | nindent 4 }}
+spec:
+  minAvailable: 1
+  selector:
+    matchLabels: {{- include "courier.selector" $ctx | nindent 6 }}
+{{- end }}
+{{- end }}

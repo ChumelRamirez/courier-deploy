@@ -2,7 +2,7 @@
 #
 #   cp .env.example .env        # then set JWT_SECRET
 #   docker compose up -d        # pulls the published images from ghcr.io
-#   open http://localhost:8080
+#   open http://localhost:3000     # the Angular web app (gateway API on :8080)
 #
 # To build the services from local checkouts instead, clone the service
 # repos next to this one and add the build override:
@@ -107,6 +107,15 @@ services:
       user: { condition: service_started }
       chat: { condition: service_started }
       notifications: { condition: service_started }
+
+  web:
+    image: ghcr.io/chumelramirez/courier-web:${COURIER_TAG:-latest}
+    restart: unless-stopped
+    environment:
+      GATEWAY_URL: http://gateway:8080
+    ports: ["${WEB_PORT:-3000}:8080"]
+    depends_on:
+      gateway: { condition: service_started }
 
 volumes:
   mongo-data:
