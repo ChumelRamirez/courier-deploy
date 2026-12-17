@@ -12,12 +12,12 @@ $ErrorActionPreference = "Stop"
 Set-Location (Join-Path $PSScriptRoot "..")
 
 $Registry = "ghcr.io/chumelramirez"
-$Services = "user", "chat", "notifications", "gateway"
+$Services = "user", "chat", "notifications", "gateway", "web"
 
 function Invoke-Native { & $args[0] $args[1..($args.Count - 1)]; if ($LASTEXITCODE) { throw "$($args -join ' ') failed" } }
 
 if (-not ((kind get clusters) -contains $Cluster)) {
-  Write-Host "==> creating kind cluster $Cluster (gateway on http://localhost:8080)"
+  Write-Host "==> creating kind cluster $Cluster (web on http://localhost:3000, API on :8080)"
   Invoke-Native kind create cluster --name $Cluster --config kind-config.yaml
 }
 
@@ -50,5 +50,5 @@ Invoke-Native helm upgrade --install $Release charts/courier `
 
 kubectl --context "kind-$Cluster" get pods -l app.kubernetes.io/instance=$Release
 Write-Host ""
-Write-Host "Courier is up. If this cluster was created from kind-config.yaml, open http://localhost:8080"
-Write-Host "Otherwise: kubectl port-forward svc/$Release-gateway 8080:8080"
+Write-Host "Courier is up. If this cluster was created from kind-config.yaml, open http://localhost:3000"
+Write-Host "Otherwise: kubectl port-forward svc/$Release-web 3000:8080"

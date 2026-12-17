@@ -1,5 +1,5 @@
-# A kind cluster with the gateway's NodePort (30080) published on
-# http://localhost:8080. Create it with:
+# A kind cluster with the web app's NodePort (30030) published on
+# http://localhost:3000 and the gateway's (30080) on http://localhost:8080. Create it with:
 #   kind create cluster --name courier --config kind-config.yaml
 kind: Cluster
 apiVersion: kind.x-k8s.io/v1alpha4
@@ -8,4 +8,7 @@ nodes:
     extraPortMappings:
       - containerPort: 30080
         hostPort: 8080
+        protocol: TCP
+      - containerPort: 30030
+        hostPort: 3000
         protocol: TCP

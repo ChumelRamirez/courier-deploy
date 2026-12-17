@@ -1,12 +1,24 @@
 Courier is deploying. Watch it come up:
 
   kubectl get pods -l app.kubernetes.io/instance={{ .Release.Name }} -w
+{{- if .Values.ingress.enabled }}
 
-{{- if eq .Values.gateway.service.type "NodePort" }}
-
-Open http://localhost:8080 if your kind cluster maps node port {{ .Values.gateway.service.nodePort }} to host port 8080
-(see kind-config.yaml), or port-forward:
+Open http://{{ .Values.ingress.host }} (served by the ingress).
 {{- end }}
+{{- if .Values.web.enabled }}
+{{- if eq .Values.web.service.type "NodePort" }}
+
+Open http://localhost:3000 if your kind cluster maps node port {{ .Values.web.service.nodePort }} to host port 3000
+(see kind-config.yaml), or port-forward:
+{{- else }}
+
+Web app:
+{{- end }}
+
+  kubectl port-forward svc/{{ .Release.Name }}-web 3000:{{ .Values.web.port }}
+{{- end }}
+
+Gateway (REST + WebSocket API, and its built-in demo client):
 
   kubectl port-forward svc/{{ .Release.Name }}-gateway 8080:{{ .Values.gateway.port }}
 

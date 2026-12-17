@@ -1,5 +1,5 @@
 name: Check out Courier services
-description: Clones the four service repos next to courier-deploy, as compose.build.yaml and kind-up.sh expect.
+description: Clones the service repos and the web app next to courier-deploy, as compose.build.yaml and kind-up.sh expect.
 runs:
   using: composite
   steps:
@@ -11,3 +11,5 @@ runs:
       with: { repository: ChumelRamirez/courier-notifications, path: courier-notifications }
     - uses: actions/checkout@v7
       with: { repository: ChumelRamirez/courier-gateway, path: courier-gateway }
+    - uses: actions/checkout@v7
+      with: { repository: ChumelRamirez/courier-web, path: courier-web }

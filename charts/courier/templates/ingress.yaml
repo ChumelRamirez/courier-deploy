@@ -1,0 +1,36 @@
+{{- if .Values.ingress.enabled }}
+{{- $gw := include "courier.fullname" (dict "root" . "name" "gateway") -}}
+{{- $web := include "courier.fullname" (dict "root" . "name" "web") }}
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: {{ .Release.Name }}
+  labels: {{- include "courier.labels" . | nindent 4 }}
+  annotations:
+    # Keep idle WebSockets open (ingress-nginx defaults to 60s).
+    nginx.ingress.kubernetes.io/proxy-read-timeout: "3600"
+    nginx.ingress.kubernetes.io/proxy-send-timeout: "3600"
+spec:
+  ingressClassName: {{ .Values.ingress.className }}
+  rules:
+    - host: {{ .Values.ingress.host }}
+      http:
+        paths:
+          # API and WebSocket traffic goes straight to the gateway...
+          - path: /api
+            pathType: Prefix
+            backend:
+              service: { name: {{ $gw }}, port: { name: http } }
+          - path: /ws
+            pathType: Exact
+            backend:
+              service: { name: {{ $gw }}, port: { name: http } }
+          # ...and everything else to the web app (or the gateway's built-in
+          # client when the web app is disabled).
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: {{ if .Values.web.enabled }}{{ $web }}{{ else }}{{ $gw }}{{ end }}
+                port: { name: http }
+{{- end }}

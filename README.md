@@ -2,15 +2,16 @@
 
 [![CI](https://github.com/ChumelRamirez/courier-deploy/actions/workflows/ci.yml/badge.svg)](https://github.com/ChumelRamirez/courier-deploy/actions/workflows/ci.yml)
 
-**Courier is a real-time messaging system built from Go microservices.** Browsers talk REST and WebSockets to an API gateway; the gateway talks gRPC to the user, chat and notifications services; chat events flow through RabbitMQ; Redis carries live fan-out, presence, rate limits and token revocation. This repo is the hub: architecture, Docker Compose, a Helm chart for kind, and an end-to-end test suite that CI runs against both.
+**Courier is a real-time messaging system built from Go microservices with an Angular web app.** Browsers talk REST and WebSockets to an API gateway; the gateway talks gRPC to the user, chat and notifications services; chat events flow through RabbitMQ; Redis carries live fan-out, presence, rate limits and token revocation. This repo is the hub: architecture, Docker Compose, a Helm chart for kind, and an end-to-end test suite that CI runs against both.
 
-![Courier web client](docs/screenshot.png)
+![Courier web app](docs/screenshot.png)
 
 | Repo | What it is |
 | --- | --- |
 | **courier-deploy** (this) | Compose, Helm chart, kind scripts, end-to-end tests, architecture |
 | [courier-proto](https://github.com/ChumelRamirez/courier-proto) | gRPC + event contracts (buf lint, breaking-change checks) |
-| [courier-gateway](https://github.com/ChumelRamirez/courier-gateway) | REST + WebSocket edge, JWT auth, Redis fan-out, rate limiting, web client |
+| [courier-web](https://github.com/ChumelRamirez/courier-web) | Angular web app: responsive, optimistic sends, self-healing WebSocket |
+| [courier-gateway](https://github.com/ChumelRamirez/courier-gateway) | REST + WebSocket edge, JWT auth, Redis fan-out, rate limiting, demo client |
 | [courier-user](https://github.com/ChumelRamirez/courier-user) | Accounts, bcrypt, JWT issuing |
 | [courier-chat](https://github.com/ChumelRamirez/courier-chat) | Rooms, messages, idempotent sends, event publishing |
 | [courier-notifications](https://github.com/ChumelRamirez/courier-notifications) | RabbitMQ consumer, retries + dead-lettering, inbox API |
@@ -19,7 +20,8 @@
 
 ```mermaid
 flowchart LR
-    B[Browser] -- "REST + WebSocket" --> G1[gateway pod 1]
+    B[Browser] -- "app bundle" --> W[web<br/>Angular + nginx]
+    B -- "REST + WebSocket" --> G1[gateway pod 1]
     B -- "REST + WebSocket" --> G2[gateway pod 2]
     G1 & G2 -- gRPC --> U[user]
     G1 & G2 -- gRPC --> C[chat]
@@ -79,6 +81,7 @@ sequenceDiagram
 | **Store first, then publish** | If RabbitMQ is down, `SendMessage` returns `503` after saving; the client retries with the same `client_msg_id`, which republishes. (A transactional outbox would remove the retry requirement; see *Next steps*.) |
 | **Stateless JWT auth + Redis denylist** | The gateway verifies tokens locally (no call per request). Logout writes the token id to Redis with a TTL equal to the token's remaining lifetime. |
 | **Presence with TTL heartbeats** | `courier:presence:<user>` is a hash with one field per socket and a 60 s TTL, refreshed every 20 s. A crashed pod can't leave users "online" forever. |
+| **Web app as its own deployable** | courier-web is a static Angular bundle on nginx that proxies `/api` and `/ws` to the gateway, so the browser stays same-origin (no CORS, no extra WebSocket origin rules). It scales and ships independently of the Go services. |
 | **Distributed tracing** | OpenTelemetry spans propagate over gRPC *and* through RabbitMQ message headers, so one trace shows gateway → chat → RabbitMQ → notifications → user. |
 
 ## Run it
@@ -93,7 +96,8 @@ docker compose up -d --wait
 
 | URL | What |
 | --- | --- |
-| http://localhost:8080 | Courier web client (open two browsers, register two users) |
+| http://localhost:3000 | Courier web app (open two browsers, or a phone-sized window, and register two users) |
+| http://localhost:8080 | Gateway: REST/WebSocket API, plus its small built-in demo client |
 | http://localhost:15672 | RabbitMQ management (courier / courier): queues, DLQ, message rates |
 | http://localhost:16686 | Jaeger: traces across all four services |
 
@@ -107,7 +111,7 @@ scripts/kind-up.sh                  # Linux / macOS / WSL
 .\scripts\kind-up.ps1 -Cluster dev  # reuse an existing cluster, then port-forward
 ```
 
-The script creates a `courier` kind cluster (gateway published on http://localhost:8080), loads the images, and installs the chart with **two gateway replicas**, two chat and two notifications pods, MongoDB, Redis and RabbitMQ. Add `-Source local` / `SOURCE=local` to build from sibling checkouts. The chart uses Kubernetes-native gRPC health probes, non-root read-only containers, a PodDisruptionBudget for the gateway, and a WebSocket-friendly ingress when `ingress.enabled=true`.
+The script creates a `courier` kind cluster (web app on http://localhost:3000, gateway on http://localhost:8080), loads the images, and installs the chart with **two gateway replicas**, two web, two chat and two notifications pods, MongoDB, Redis and RabbitMQ. Add `-Source local` / `SOURCE=local` to build from sibling checkouts. The chart uses Kubernetes-native gRPC health probes, non-root read-only containers, a PodDisruptionBudget for the gateway, and a WebSocket-friendly ingress when `ingress.enabled=true` (`/api` and `/ws` to the gateway, everything else to the web app). An existing cluster created without this repo's `kind-config.yaml` has no port 3000 mapping: use `kubectl port-forward svc/courier-web 3000:8080`.
 
 ```sh
 kubectl get pods -l app.kubernetes.io/instance=courier
@@ -117,10 +121,10 @@ helm uninstall courier   # or scripts/kind-down.sh
 
 ## End-to-end tests
 
-[`e2e/`](e2e/e2e_test.go) registers four users and drives the public API the way the browser does: create a private room, open WebSockets, send with a mention, receive it live on another socket, receive the mention notification, check that an offline member gets an inbox entry from the queue consumer, retry a send idempotently, check access control and logout revocation.
+[`e2e/`](e2e/e2e_test.go) registers four users and drives the public API the way the browser does: create a private room, open WebSockets, send with a mention, receive it live on another socket, receive the mention notification, check that an offline member gets an inbox entry from the queue consumer, retry a send idempotently, check access control and logout revocation. [`web_test.go`](e2e/web_test.go) checks that the web app serves its routes and proxies REST and the WebSocket to the gateway.
 
 ```sh
-cd e2e && COURIER_URL=http://localhost:8080 go test -v ./...
+cd e2e && COURIER_URL=http://localhost:8080 COURIER_WEB_URL=http://localhost:3000 go test -v ./...
 ```
 
 CI runs the suite on every push, on PRs and nightly, against **both** Docker Compose and the Helm chart on a kind cluster, building every service from its latest `main`.

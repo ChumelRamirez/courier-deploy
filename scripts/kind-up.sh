@@ -11,10 +11,10 @@ CLUSTER=${CLUSTER:-courier}
 SOURCE=${SOURCE:-ghcr}
 RELEASE=${RELEASE:-courier}
 REGISTRY=ghcr.io/chumelramirez
-SERVICES=(user chat notifications gateway)
+SERVICES=(user chat notifications gateway web)
 
 if ! kind get clusters | grep -qx "$CLUSTER"; then
-  echo "==> creating kind cluster $CLUSTER (gateway on http://localhost:8080)"
+  echo "==> creating kind cluster $CLUSTER (web on http://localhost:3000, API on :8080)"
   kind create cluster --name "$CLUSTER" --config kind-config.yaml
 fi
 
@@ -44,5 +44,5 @@ helm upgrade --install "$RELEASE" charts/courier \
 
 kubectl --context "kind-$CLUSTER" get pods -l app.kubernetes.io/instance="$RELEASE"
 echo
-echo "Courier is up. If this cluster was created from kind-config.yaml, open http://localhost:8080"
-echo "Otherwise: kubectl port-forward svc/$RELEASE-gateway 8080:8080"
+echo "Courier is up. If this cluster was created from kind-config.yaml, open http://localhost:3000"
+echo "Otherwise: kubectl port-forward svc/$RELEASE-web 3000:8080"
