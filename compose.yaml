@@ -1,0 +1,113 @@
+# Courier on Docker Compose.
+#
+#   cp .env.example .env        # then set JWT_SECRET
+#   docker compose up -d        # pulls the published images from ghcr.io
+#   open http://localhost:8080
+#
+# To build the services from local checkouts instead, clone the service
+# repos next to this one and add the build override:
+#   docker compose -f compose.yaml -f compose.build.yaml up -d --build
+
+name: courier
+
+x-service: &service
+  restart: unless-stopped
+  environment: &common-env
+    LOG_LEVEL: ${LOG_LEVEL:-info}
+    OTEL_EXPORTER_OTLP_ENDPOINT: http://jaeger:4317
+
+services:
+  # ---------- infrastructure ----------
+  mongo:
+    image: mongo:8.0
+    volumes: [mongo-data:/data/db]
+    ports: ["127.0.0.1:27018:27017"] # 27018 so it won't clash with a mongo you already run
+    healthcheck:
+      test: ["CMD", "mongosh", "--quiet", "--eval", "db.adminCommand('ping')"]
+      interval: 5s
+      retries: 20
+
+  redis:
+    image: redis:8-alpine
+    command: ["--save", "", "--appendonly", "no"]
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      retries: 20
+
+  rabbitmq:
+    image: rabbitmq:4-management-alpine
+    hostname: rabbitmq
+    environment:
+      RABBITMQ_DEFAULT_USER: courier
+      RABBITMQ_DEFAULT_PASS: courier
+    volumes: [rabbitmq-data:/var/lib/rabbitmq]
+    ports: ["127.0.0.1:15672:15672"] # management UI: courier / courier
+    healthcheck:
+      test: ["CMD", "rabbitmq-diagnostics", "-q", "ping"]
+      interval: 5s
+      retries: 30
+
+  jaeger:
+    image: jaegertracing/jaeger:2.13.0
+    ports: ["127.0.0.1:16686:16686"] # tracing UI
+
+  # ---------- Courier services ----------
+  user:
+    <<: *service
+    image: ghcr.io/chumelramirez/courier-user:${COURIER_TAG:-latest}
+    environment:
+      <<: *common-env
+      MONGO_URI: mongodb://mongo:27017
+      JWT_SECRET: ${JWT_SECRET:?set JWT_SECRET in .env}
+    depends_on:
+      mongo: { condition: service_healthy }
+
+  chat:
+    <<: *service
+    image: ghcr.io/chumelramirez/courier-chat:${COURIER_TAG:-latest}
+    environment:
+      <<: *common-env
+      MONGO_URI: mongodb://mongo:27017
+      REDIS_URL: redis://redis:6379/0
+      RABBITMQ_URL: amqp://courier:courier@rabbitmq:5672/
+    depends_on:
+      mongo: { condition: service_healthy }
+      redis: { condition: service_healthy }
+      rabbitmq: { condition: service_healthy }
+
+  notifications:
+    <<: *service
+    image: ghcr.io/chumelramirez/courier-notifications:${COURIER_TAG:-latest}
+    environment:
+      <<: *common-env
+      MONGO_URI: mongodb://mongo:27017
+      REDIS_URL: redis://redis:6379/0
+      RABBITMQ_URL: amqp://courier:courier@rabbitmq:5672/
+      USER_ADDR: user:50051
+    depends_on:
+      mongo: { condition: service_healthy }
+      redis: { condition: service_healthy }
+      rabbitmq: { condition: service_healthy }
+      user: { condition: service_started }
+
+  gateway:
+    <<: *service
+    image: ghcr.io/chumelramirez/courier-gateway:${COURIER_TAG:-latest}
+    environment:
+      <<: *common-env
+      REDIS_URL: redis://redis:6379/0
+      JWT_SECRET: ${JWT_SECRET:?set JWT_SECRET in .env}
+      USER_ADDR: user:50051
+      CHAT_ADDR: chat:50052
+      NOTIFICATIONS_ADDR: notifications:50053
+    ports: ["${GATEWAY_PORT:-8080}:8080"]
+    depends_on:
+      redis: { condition: service_healthy }
+      user: { condition: service_started }
+      chat: { condition: service_started }
+      notifications: { condition: service_started }
+
+volumes:
+  mongo-data:
+  rabbitmq-data:

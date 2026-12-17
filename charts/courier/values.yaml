@@ -1,0 +1,76 @@
+# Image registry and tag shared by the four Courier services.
+image:
+  registry: ghcr.io/chumelramirez
+  tag: latest
+  pullPolicy: IfNotPresent
+
+# Shared secret the user service signs tokens with and the gateway verifies.
+# Override it: --set jwtSecret=$(openssl rand -hex 32)
+jwtSecret: change-me-change-me-change-me-change-me
+
+logLevel: info
+
+# Any new value rolls every Courier pod. The kind scripts set it on each run
+# because locally loaded ":dev" images keep the same tag.
+podRestartToken: ""
+
+gateway:
+  # Two replicas by default, to show WebSocket fan-out across pods via Redis.
+  replicas: 2
+  port: 8080
+  wsOriginPatterns: "localhost:*,127.0.0.1:*"
+  service:
+    type: ClusterIP
+    nodePort: null
+  resources:
+    requests: { cpu: 50m, memory: 32Mi }
+    limits: { memory: 128Mi }
+
+user:
+  replicas: 1
+  port: 50051
+  resources:
+    requests: { cpu: 50m, memory: 32Mi }
+    limits: { memory: 128Mi }
+
+chat:
+  replicas: 2
+  port: 50052
+  resources:
+    requests: { cpu: 50m, memory: 32Mi }
+    limits: { memory: 128Mi }
+
+notifications:
+  replicas: 2
+  port: 50053
+  consumerConcurrency: 4
+  resources:
+    requests: { cpu: 50m, memory: 32Mi }
+    limits: { memory: 128Mi }
+
+ingress:
+  enabled: false
+  className: nginx
+  host: courier.localhost
+
+# Bundled single-node infrastructure for local clusters. Point the
+# *.external values at managed services instead in a real environment.
+mongodb:
+  enabled: true
+  image: mongo:8.0
+  storage: 1Gi
+  external: ""        # e.g. mongodb+srv://…
+redis:
+  enabled: true
+  image: redis:8-alpine
+  external: ""        # e.g. redis://my-redis:6379/0
+rabbitmq:
+  enabled: true
+  image: rabbitmq:4-management-alpine
+  storage: 1Gi
+  username: courier
+  password: courier
+  external: ""        # e.g. amqp://user:pass@host:5672/
+
+# Optional OTLP endpoint (e.g. a Jaeger collector) for traces.
+otlpEndpoint: ""

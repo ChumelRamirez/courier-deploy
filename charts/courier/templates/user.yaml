@@ -1,0 +1,10 @@
+{{- $env := fromYamlArray (include "courier.userEnv" .) -}}
+{{ include "courier.grpcService" (dict "root" . "name" "user" "cfg" .Values.user "env" $env) }}
+{{- define "courier.userEnv" }}
+- name: MONGO_DB
+  value: courier_user
+- name: JWT_SECRET
+  valueFrom: { secretKeyRef: { name: "{{ .Release.Name }}-secrets", key: JWT_SECRET } }
+- name: MONGO_URI
+  valueFrom: { secretKeyRef: { name: "{{ .Release.Name }}-secrets", key: MONGO_URI } }
+{{- end }}

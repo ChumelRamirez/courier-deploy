@@ -1,0 +1,8 @@
+# Local kind cluster: use images loaded with `kind load docker-image`.
+image:
+  tag: dev
+  pullPolicy: Never
+gateway:
+  service:
+    type: NodePort
+    nodePort: 30080

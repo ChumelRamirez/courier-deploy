@@ -1,0 +1,16 @@
+{{- $env := fromYamlArray (include "courier.notificationsEnv" .) -}}
+{{ include "courier.grpcService" (dict "root" . "name" "notifications" "cfg" .Values.notifications "env" $env) }}
+{{- define "courier.notificationsEnv" }}
+- name: MONGO_DB
+  value: courier_notifications
+- name: USER_ADDR
+  value: "{{ .Release.Name }}-user:{{ .Values.user.port }}"
+- name: CONSUMER_CONCURRENCY
+  value: "{{ .Values.notifications.consumerConcurrency }}"
+- name: MONGO_URI
+  valueFrom: { secretKeyRef: { name: "{{ .Release.Name }}-secrets", key: MONGO_URI } }
+- name: REDIS_URL
+  valueFrom: { secretKeyRef: { name: "{{ .Release.Name }}-secrets", key: REDIS_URL } }
+- name: RABBITMQ_URL
+  valueFrom: { secretKeyRef: { name: "{{ .Release.Name }}-secrets", key: RABBITMQ_URL } }
+{{- end }}

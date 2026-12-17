@@ -1,0 +1,7 @@
+# Build images from sibling checkouts:
+#   ../courier-user  ../courier-chat  ../courier-notifications  ../courier-gateway
+services:
+  user:          { build: ../courier-user }
+  chat:          { build: ../courier-chat }
+  notifications: { build: ../courier-notifications }
+  gateway:       { build: ../courier-gateway }

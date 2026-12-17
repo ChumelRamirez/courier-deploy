@@ -1,0 +1,12 @@
+{{- $env := fromYamlArray (include "courier.chatEnv" .) -}}
+{{ include "courier.grpcService" (dict "root" . "name" "chat" "cfg" .Values.chat "env" $env) }}
+{{- define "courier.chatEnv" }}
+- name: MONGO_DB
+  value: courier_chat
+- name: MONGO_URI
+  valueFrom: { secretKeyRef: { name: "{{ .Release.Name }}-secrets", key: MONGO_URI } }
+- name: REDIS_URL
+  valueFrom: { secretKeyRef: { name: "{{ .Release.Name }}-secrets", key: REDIS_URL } }
+- name: RABBITMQ_URL
+  valueFrom: { secretKeyRef: { name: "{{ .Release.Name }}-secrets", key: RABBITMQ_URL } }
+{{- end }}

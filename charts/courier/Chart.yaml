@@ -1,0 +1,7 @@
+apiVersion: v2
+name: courier
+description: Courier real-time messaging (gateway, user, chat, notifications) with MongoDB, Redis and RabbitMQ
+type: application
+version: 0.1.0
+appVersion: "0.1.0"
+home: https://github.com/ChumelRamirez/courier-deploy

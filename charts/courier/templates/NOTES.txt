@@ -1,0 +1,15 @@
+Courier is deploying. Watch it come up:
+
+  kubectl get pods -l app.kubernetes.io/instance={{ .Release.Name }} -w
+
+{{- if eq .Values.gateway.service.type "NodePort" }}
+
+Open http://localhost:8080 if your kind cluster maps node port {{ .Values.gateway.service.nodePort }} to host port 8080
+(see kind-config.yaml), or port-forward:
+{{- end }}
+
+  kubectl port-forward svc/{{ .Release.Name }}-gateway 8080:{{ .Values.gateway.port }}
+
+RabbitMQ management UI (user {{ .Values.rabbitmq.username }}):
+
+  kubectl port-forward svc/{{ .Release.Name }}-rabbitmq 15672:15672
